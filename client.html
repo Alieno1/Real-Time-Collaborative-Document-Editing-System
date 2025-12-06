@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Collaborative JSON Editor</title>
+    <script src="https://cdn.jsdelivr.net/npm/yjs@13.6.7/dist/yjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lib0@0.2.97/dist/lib0.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+            background: #f5f7fb;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: stretch;
+            padding: 20px;
+            color: #222;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1600px;
+            background: #ffffff;
+            border-radius: 10px;
+            box-shadow: 0 8px 40px rgba(16,24,40,0.08);
+            display: flex;
+            flex-direction: column;
+            height: calc(100vh - 40px);
+            overflow: hidden;
+        }
+
+        .header { padding: 18px 22px; background: linear-gradient(135deg,#667eea 0%,#764ba2 100%); color: white; }
+        .header-content { display:flex; gap:16px; align-items:center; }
+        .title-input { font-size:18px; background: rgba(255,255,255,0.12); border: none; padding:8px 12px; border-radius:6px; color: white; flex:1; }
+        .title-input::placeholder { color: rgba(255,255,255,0.75); }
+
+        .toolbar { padding: 12px 16px; background: #fafbfd; border-bottom: 1px solid #eef2f7; display:flex; gap:12px; align-items:center; }
+        .toolbar-group { display:flex; gap:10px; align-items:center; }
+        .toolbar-label { font-size:12px; color:#667; font-weight:700; }
+
+        .editor-container { display:flex; flex:1; min-height:0; }
+        .editor { flex:1; display:flex; flex-direction:column; min-width:0; }
+        .editor-wrapper { flex:1; padding:18px; display:flex; flex-direction:column; }
+
+        #editor { flex:1 1 auto; width:100%; height:100%; padding:18px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, 'Courier New', monospace; font-size:15px; line-height:1.6; border-radius:6px; border:1px solid #e9eef8; background:#fbfdff; color:#0b1220; overflow:auto; resize: none; }
+
+        /* Remote cursors removed */
+
+        .sidebar { width:300px; border-left:1px solid #edf2f7; background:#fbfcff; padding:16px; overflow:auto; }
+        .sidebar-title { font-size:12px; font-weight:700; color:#556; margin-bottom:8px; text-transform:uppercase; }
+        .metrics, .json-error-box, .users-box { background:white; border:1px solid #eef2f7; padding:12px; border-radius:8px; margin-bottom:12px; }
+        .json-error { color:#b91c1c; font-size:13px; white-space:pre-wrap; }
+
+        .format-json-btn { cursor:pointer; }
+
+        /* responsive */
+        @media (max-width: 1024px) { .sidebar { width:280px; } }
+        @media (max-width: 768px) { .container { height: auto; border-radius:0; } .editor-container { flex-direction:column; } .sidebar { width:100%; border-left:none; border-top:1px solid #eef2f7; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div id="joinScreen" style="flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 40px;">
+            <h1 style="font-size: 32px; margin-bottom: 30px; color: #333;">Collaborative JSON Editor</h1>
+            <div style="background: white; padding: 40px; border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.06); width: 100%; max-width: 420px;">
+                <div class="join-form">
+                    <div>
+                        <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #333;">Your Name</label>
+                        <input id="userNameInput" type="text" placeholder="Enter your name" style="width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px;">
+                    </div>
+                    <div style="margin-top:12px;">
+                        <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #333;">Room ID</label>
+                        <input id="roomIdInput" type="text" placeholder="e.g., room-001" style="width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px;">
+                    </div>
+                    <button id="joinBtn" style="margin-top:18px; width:100%; padding: 12px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 16px;">Join Room</button>
+                    <div id="errorMsg" style="display: none; margin-top:12px; color:#b91c1c;"></div>
+                </div>
+            </div>
+            <p style="margin-top: 20px; color: #777; text-align: center; font-size: 13px;">💡 Tip: Use the same room ID in multiple browser windows to test collaboration!</p>
+        </div>
+
+        <div id="editorScreen" style="display: none; flex: 1; display: flex; flex-direction: column;">
+            <div class="header">
+                <div class="header-content">
+                    <input id="titleInput" class="title-input" type="text" placeholder="Untitled Document">
+                    <div style="display:flex; gap:12px; align-items:center;">
+                        <div class="status" style="display:flex; align-items:center; gap:8px; font-size:14px;"><div class="status-indicator connected" id="statusIndicator" style="width:12px;height:12px;border-radius:50%;background:#4caf50;"></div><span id="connectionStatus">Connected</span></div>
+                        <div id="participantsList" style="display:flex; gap:8px;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="toolbar" role="toolbar">
+                <div class="toolbar-group"><span class="toolbar-label">Stats</span><span id="charCount">0 characters</span><span id="wordCount" style="margin-left:8px;">0 keys</span></div>
+                <div class="toolbar-group"><span class="toolbar-label">Participants</span><span id="participantCount" style="margin-left:8px;">0</span></div>
+            </div>
+
+            <div class="editor-container">
+                <div class="editor">
+                    <div class="editor-wrapper">
+                        <textarea id="editor" placeholder='Enter a JSON document here (e.g. {"name":"value"})'></textarea>
+                    </div>
+                </div>
+
+                <div class="sidebar" aria-labelledby="sidebarTitle">
+                    <div class="sidebar-section users-box">
+                        <div class="sidebar-title">Connected Users</div>
+                        <div id="usersList"></div>
+                    </div>
+
+                    <div class="sidebar-section metrics">
+                        <div class="sidebar-title">Document Info</div>
+                        <div style="font-size:13px; line-height:1.6;">
+                            <div><strong>Title:</strong> <span id="docTitle">Untitled</span></div>
+                            <div><strong>Characters:</strong> <span id="docChars">0</span></div>
+                            <div><strong>Keys:</strong> <span id="docWords">0</span></div>
+                            <div><strong>Lines:</strong> <span id="docLines">0</span></div>
+                        </div>
+                    </div>
+
+                    <div class="sidebar-section json-error-box">
+                        <div class="sidebar-title">JSON Validation</div>
+                        <div id="jsonError" class="json-error" style="display:none;">No errors</div>
+                    </div>
+
+                    <div class="sidebar-section">
+                        <div class="sidebar-title">Metrics</div>
+                        <div class="metrics">
+                            <div><span class="metric-label">Updates:</span> <span class="metric-value" id="updateCount">0</span></div>
+                            <div><span class="metric-label">UPS:</span> <span class="metric-value" id="updatesPerSecond">0</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global state
+        let ws = null;
+        let clientId = null;
+        let clientColor = null;
+        let userName = null;
+        let roomId = null;
+        let updateCounter = 0;
+        let lastUpdateTime = Date.now();
+        let isApplyingRemoteUpdate = false;
+
+        // Join flow
+        document.getElementById('joinBtn').addEventListener('click', () => {
+            const name = document.getElementById('userNameInput').value.trim();
+            const room = document.getElementById('roomIdInput').value.trim();
+            if (!name || !room) { showError('Please enter both name and room ID'); return; }
+            userName = name; roomId = room; connectToRoom(room, name);
+        });
+
+        function showError(message) { const errorEl = document.getElementById('errorMsg'); errorEl.textContent = message; errorEl.style.display = 'block'; setTimeout(()=>errorEl.style.display='none',5000); }
+
+        function connectToRoom(room, name) {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${protocol}//${window.location.host}/ws/${room}/${encodeURIComponent(name)}`;
+            ws = new WebSocket(wsUrl);
+            ws.onopen = () => { document.getElementById('connectionStatus').textContent = 'Connected'; document.getElementById('statusIndicator').style.background='#4caf50'; };
+            ws.onmessage = async (e) => { const msg = JSON.parse(e.data); await handleMessage(msg); };
+            ws.onerror = (err) => { console.error(err); showError('Connection error.'); document.getElementById('statusIndicator').style.background='#f44336'; };
+            ws.onclose = () => { document.getElementById('connectionStatus').textContent = 'Disconnected'; document.getElementById('statusIndicator').style.background='#f44336'; };
+        }
+
+        // JSON helpers
+        function validateJSON(text) { try { return { valid:true, parsed: JSON.parse(text) }; } catch (e) { return { valid:false, error: e.message }; } }
+        function showJsonError(msg){ const el=document.getElementById('jsonError'); el.textContent=msg; el.style.display='block'; document.getElementById('docTitle').textContent='Invalid JSON'; }
+        function clearJsonError(){ const el=document.getElementById('jsonError'); el.textContent=''; el.style.display='none'; }
+
+        // Message handling
+        async function handleMessage(message){
+            try{
+                if(message.type==='init'){
+                    clientId = message.client_id; clientColor = message.color;
+                    if(message.document){ const doc = message.document; document.getElementById('titleInput').value = doc.title || 'Untitled'; document.getElementById('docTitle').textContent = doc.title || 'Untitled';
+                        let content = doc.content || {};
+                        if(typeof content==='string'){ try{ content = JSON.parse(content); }catch(e){} }
+                        try{ document.getElementById('editor').value = JSON.stringify(content, null, 2); clearJsonError(); }catch(e){ document.getElementById('editor').value = String(content||''); }
+                    }
+                    updateParticipants(message.participants||{});
+                    document.getElementById('joinScreen').style.display='none'; document.getElementById('editorScreen').style.display='flex';
+                } else if(message.type==='update'){
+                    if(message.content){ isApplyingRemoteUpdate=true; const contentData=message.content; if(contentData.content!==undefined){ try{ const pretty = typeof contentData.content==='string' ? JSON.stringify(JSON.parse(contentData.content), null,2) : JSON.stringify(contentData.content, null,2); document.getElementById('editor').value = pretty; clearJsonError(); }catch(e){ document.getElementById('editor').value=String(contentData.content); showJsonError('Received invalid JSON from peer'); } } if(contentData.title!==undefined){ document.getElementById('titleInput').value = contentData.title; document.getElementById('docTitle').textContent = contentData.title; } isApplyingRemoteUpdate=false; updateCounter++; updateMetrics(); updateStats(); }
+                } else if(message.type==='join'){ showError(`${message.user_name} joined`); }
+                else if(message.type==='leave'){ showError(`${message.user_name} left`); }
+            }catch(err){ console.error('handleMessage err',err); }
+        }
+
+        // Local changes (JSON-aware)
+        document.getElementById('editor').addEventListener('input', debounce((e)=>{
+            if(isApplyingRemoteUpdate) return; const text=e.target.value; const v=validateJSON(text); if(!v.valid){ showJsonError(v.error); updateStats(); return; } clearJsonError(); sendUpdate(v.parsed, document.getElementById('titleInput').value); updateStats();
+        },500));
+
+        document.getElementById('titleInput').addEventListener('input', debounce((e)=>{ if(isApplyingRemoteUpdate) return; const text=document.getElementById('editor').value; const v=validateJSON(text); if(!v.valid) return; sendUpdate(v.parsed, e.target.value); },500));
+
+        // Removed cursor keyup handler (remote cursors disabled)
+
+        // Format JSON button
+        const formatBtn = document.createElement('button'); formatBtn.textContent='Format JSON'; formatBtn.className='format-json-btn'; formatBtn.addEventListener('click', ()=>{ const text=document.getElementById('editor').value; const v=validateJSON(text); if(!v.valid){ showJsonError(v.error); return;} document.getElementById('editor').value = JSON.stringify(v.parsed,null,2); clearJsonError(); sendUpdate(v.parsed, document.getElementById('titleInput').value); }); document.querySelector('.toolbar').appendChild(formatBtn);
+
+        // Sending
+        function sendUpdate(content, title){ if(!ws||ws.readyState!==WebSocket.OPEN) return; try{ ws.send(JSON.stringify({ type:'update', update_data:{ content: content||{}, title: title||'' } })); }catch(e){ console.error('sendUpdate',e); } }
+        // sendCursorUpdate removed (cursor feature disabled)
+
+        // Remote cursor rendering removed
+
+        // getCursorCoordinates removed (no longer needed without remote cursors)
+
+        // getColorForUser removed
+
+        // UI helpers
+        function updateParticipants(participants){ const container=document.getElementById('participantsList'); container.innerHTML=''; Object.entries(participants).forEach(([id,p])=>{ const badge=document.createElement('div'); badge.className='participant-badge'; badge.style.backgroundColor=p.color||'#667eea'; badge.style.padding='6px 10px'; badge.style.borderRadius='12px'; badge.style.color='white'; badge.textContent=p.name; container.appendChild(badge); }); }
+
+        function updateStats(){ const text=document.getElementById('editor').value; const charCount=text.length; let keys=0; try{ const p=JSON.parse(text); if(p&&typeof p==='object') keys=Object.keys(p).length; else keys=String(p).length; clearJsonError(); }catch(e){ keys=text.trim().split(/\s+/).filter(w=>w.length>0).length; } document.getElementById('charCount').textContent=charCount+' characters'; document.getElementById('wordCount').textContent=keys+' keys'; document.getElementById('docChars').textContent=charCount; document.getElementById('docWords').textContent=keys; document.getElementById('docLines').textContent=text.split('\n').length; }
+
+        function updateMetrics(){ document.getElementById('updateCount').textContent=updateCounter; const now=Date.now(); const elapsed=(now-lastUpdateTime)/1000; if(elapsed>=1){ const ups=(1/elapsed).toFixed(2); document.getElementById('updatesPerSecond').textContent=ups; lastUpdateTime=now; } }
+
+        function debounce(fn,wait){ let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>fn(...a),wait); }; }
+
+        // Keyboard shortcuts
+        document.getElementById('userNameInput').addEventListener('keypress',(e)=>{ if(e.key==='Enter') document.getElementById('joinBtn').click(); });
+        document.getElementById('roomIdInput').addEventListener('keypress',(e)=>{ if(e.key==='Enter') document.getElementById('joinBtn').click(); });
+
+        // initial focus
+        document.getElementById('userNameInput').focus();
+    </script>
+</body>
+</html>
