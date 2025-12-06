@@ -17,6 +17,64 @@ This service provides a complete real-time collaboration platform with:
 
 ---
 
+🚀 How to Run the Project
+
+Follow the steps below to set up and run the project locally:
+
+1️⃣ Open Project in VS Code
+
+Open VS Code → Go to View → Terminal
+(or press <kbd>Ctrl</kbd> + <kbd>`</kbd>)
+
+2️⃣ Select Command Prompt
+
+In the terminal dropdown, choose Command Prompt
+
+3️⃣ Navigate to Project Directory
+cd /d "D:\intern Hustle\videosdk_autorelay\videosdk_autorelay"
+
+
+(Modify the path according to your system)
+
+4️⃣ Activate Virtual Environment
+venv\Scripts\activate.bat
+
+5️⃣ Verify Python Installation
+python --version
+
+6️⃣ Install Dependencies
+pip install -r requirements.txt
+
+7️⃣ Start the Server
+python main.py
+
+🖥️ Testing the Application
+8️⃣ Open Two Browser Tabs
+
+Go to:
+👉 http://localhost:8000
+
+9️⃣ Join Same Room from Both Tabs
+
+Enter same credentials & same room number
+Example:
+
+Room: 2
+
+🔟 Send a Test JSON Message
+
+In the message box of either tab, send:
+
+{"key": "value"}
+
+
+Example:
+
+{"key": "videosdk"}
+
+
+✔️ You should see the same message appear instantly in the other tab!
+
 ## 🏗️ Architecture
 
 ```
